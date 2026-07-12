@@ -82,6 +82,7 @@ export const LoginScreen: FC<LoginScreenProps> = () => {
       )}
 
       <TextField
+        testID="email-input"
         value={authEmail}
         onChangeText={setAuthEmail}
         containerStyle={themed($textField)}
@@ -97,6 +98,7 @@ export const LoginScreen: FC<LoginScreenProps> = () => {
       />
 
       <TextField
+        testID="password-input"
         ref={authPasswordInput}
         value={authPassword}
         onChangeText={setAuthPassword}
