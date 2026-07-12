@@ -88,7 +88,7 @@ export function App() {
   }
 
   const linking = {
-    prefixes: [prefix],
+    prefixes: [prefix, "detox-react-native-demo://"],
     config,
   }
 
