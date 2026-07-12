@@ -1,77 +1,120 @@
-# Welcome to your new ignited app!
+# Detox React Native Demo
 
-> The latest and greatest boilerplate for Infinite Red opinions
+End-to-end testing showcase for React Native using [Detox](https://wix.github.io/Detox/), built on top of [Ignite](https://github.com/infinitered/ignite) boilerplate.
 
-This is the boilerplate that [Infinite Red](https://infinite.red) uses as a way to test bleeding-edge changes to our React Native stack.
+## Why Detox for React Native
 
-- [Quick start documentation](https://github.com/infinitered/ignite/blob/master/docs/boilerplate/Boilerplate.md)
-- [Full documentation](https://github.com/infinitered/ignite/blob/master/docs/README.md)
+| Criteria | Detox | Appium |
+|----------|-------|--------|
+| **Synchronization** | Gray-box: automatically waits for animations, network, and JS thread to idle before assertions | Black-box: relies on explicit waits (`waitForVisible`, polling) |
+| **Speed** | Tests run ~3-5x faster due to built-in sync mechanism | Slower; requires WebDriver HTTP round-trips and manual waits |
+| **Flakiness** | Low — gray-box sync eliminates most timing issues | Higher — black-box approach requires careful wait strategies |
+| **React Native support** | First-class; understands RN bridge, Hermes, and JS thread | Generic mobile framework; no RN-specific optimizations |
+| **Cross-platform** | iOS simulators and Android emulators only | Real devices, cloud farms (BrowserStack, Sauce Labs), any platform |
+| **Ecosystem** | Jest-based, RN-only | Multi-language, multi-platform, large plugin ecosystem |
 
-## Getting Started
+**When to choose Detox:** You are testing a React Native app, speed and reliability matter, and you only need simulator/emulator coverage.
+
+**When to choose Appium:** You need real device testing, cross-platform (native + web), cloud device farm integration, or your app is not React Native.
+
+## Architecture Decisions
+
+### Page Object Model (POM)
+
+Tests use POM to separate element locators from test logic. Each page object:
+- Encapsulates **testIDs as private getters** — locators change in one place
+- Exposes **semantic actions** (`login()`, `navigateToDemo()`) — tests read like user stories
+- Returns `Promise<void>` — keeps assertion control in the spec
+
+### testIDs over text matchers
+
+We prefer `by.id()` over `by.text()` because:
+- testIDs survive i18n/l10n changes
+- testIDs are explicit contracts between dev and QA
+- Text matchers are used only for tab labels and validation messages (dynamic content)
+
+### Jest as test runner
+
+Detox is tightly integrated with Jest via custom test environment (`detox/runners/jest/testEnvironment`). Jest provides:
+- `describe`/`it` blocks for grouping and tagging (`@smoke`, `@regression`)
+- `beforeAll`/`beforeEach` hooks for device lifecycle
+- Familiar assertion API via Detox matchers
+
+## Test Structure
+
+```
+e2e/
+  pages/           # Page Objects
+    login.page.ts
+    welcome.page.ts
+    demo.page.ts
+  specs/           # Test specifications
+    login-happy-path.spec.ts   @smoke
+    login-validation.spec.ts   @regression
+    navigation.spec.ts         @regression
+    deep-linking.spec.ts       @regression
+    reload.spec.ts             @regression
+  data/            # Test data and fixtures
+    credentials.ts
+  utils/           # Shared helpers
+  setup.ts         # Global setup (device.launchApp)
+  jest.config.js   # Jest configuration for Detox
+  tsconfig.json    # Strict TypeScript config
+```
+
+## Trade-offs and Limitations
+
+- **No real device support** — Detox only works with simulators (iOS) and emulators (Android). For real device testing, you need Appium or a complementary tool.
+- **No cross-app testing** — Detox controls one app at a time. Testing flows that involve other apps (camera, contacts, OAuth browser redirects) requires workarounds or mocks.
+- **iOS CI cost** — macOS runners (GitHub Actions, CircleCI) are 10x more expensive than Linux. This project only runs Android in CI.
+- **Expo compatibility** — `expo-dev-client` must be removed for Detox instrumentation to work. Debug builds use Metro bundler; release builds embed the JS bundle.
+- **Gray-box trade-off** — Detox's sync mechanism assumes the app eventually idles. Apps with persistent animations, WebSocket connections, or polling timers may need `device.disableSynchronization()` workarounds.
+- **Android emulator telnet auth** — Detox uses telnet to communicate with Android emulators. An empty `~/.emulator_console_auth_token` file causes connection failures.
+
+## Setup
+
+### Prerequisites
+
+- Node.js >= 22
+- Java JDK 21 (Temurin recommended)
+- Android Studio with an emulator (API 34+)
+- Xcode (for iOS, optional)
+
+### Install
 
 ```bash
-npm install --legacy-peer-deps
-npm run start
+npm install
 ```
 
-To make things work on your local simulator, or on your phone, you need first to [run `eas build`](https://github.com/infinitered/ignite/blob/master/docs/expo/EAS.md). We have many shortcuts on `package.json` to make it easier:
+### Build
 
 ```bash
-npm run build:ios:sim # build for ios simulator
-npm run build:ios:device # build for ios device
-npm run build:ios:prod # build for ios device
+# Android debug (first time takes ~5 min)
+cd android && ./gradlew assembleDebug assembleAndroidTest \
+  -DtestBuildType=debug \
+  -PreactNativeArchitectures=arm64-v8a && cd ..
 ```
 
-### `./assets`
+### Run Tests
 
-This directory is designed to organize and store various assets, making it easy for you to manage and use them in your application. The assets are further categorized into subdirectories, including `icons` and `images`:
+```bash
+# Start emulator first, then:
+npx detox test --configuration android.emu.debug
 
-```tree
-assets
-├── icons
-└── images
+# Run only smoke tests:
+npx detox test --configuration android.emu.debug --grep "@smoke"
+
+# Run only regression tests:
+npx detox test --configuration android.emu.debug --grep "@regression"
 ```
 
-**icons**
-This is where your icon assets will live. These icons can be used for buttons, navigation elements, or any other UI components. The recommended format for icons is PNG, but other formats can be used as well.
+## Stack
 
-Ignite comes with a built-in `Icon` component. You can find detailed usage instructions in the [docs](https://github.com/infinitered/ignite/blob/master/docs/boilerplate/app/components/Icon.md).
-
-**images**
-This is where your images will live, such as background images, logos, or any other graphics. You can use various formats such as PNG, JPEG, or GIF for your images.
-
-Another valuable built-in component within Ignite is the `AutoImage` component. You can find detailed usage instructions in the [docs](https://github.com/infinitered/ignite/blob/master/docs/Components-AutoImage.md).
-
-How to use your `icon` or `image` assets:
-
-```typescript
-import { Image } from 'react-native';
-
-const MyComponent = () => {
-  return (
-    <Image source={require('assets/images/my_image.png')} />
-  );
-};
-```
-
-## Running Maestro end-to-end tests
-
-Follow our [Maestro Setup](https://ignitecookbook.com/docs/recipes/MaestroSetup) recipe.
-
-## Next Steps
-
-### Ignite Cookbook
-
-[Ignite Cookbook](https://ignitecookbook.com/) is an easy way for developers to browse and share code snippets (or “recipes”) that actually work.
-
-### Upgrade Ignite boilerplate
-
-Read our [Upgrade Guide](https://ignitecookbook.com/docs/recipes/UpdatingIgnite) to learn how to upgrade your Ignite project.
-
-## Community
-
-⭐️ Help us out by [starring on GitHub](https://github.com/infinitered/ignite), filing bug reports in [issues](https://github.com/infinitered/ignite/issues) or [ask questions](https://github.com/infinitered/ignite/discussions).
-
-💬 Join us on [Slack](https://join.slack.com/t/infiniteredcommunity/shared_invite/zt-1f137np4h-zPTq_CbaRFUOR_glUFs2UA) to discuss.
-
-📰 Make our Editor-in-chief happy by [reading the React Native Newsletter](https://reactnativenewsletter.com/).
+| Component | Version |
+|-----------|---------|
+| React Native | 0.83.6 |
+| Expo | 55 |
+| Detox | 20.51.4 |
+| Jest | 30 |
+| TypeScript | 5.8 |
+| Gradle | 8.14.2 |
