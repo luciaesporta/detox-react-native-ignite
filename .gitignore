@@ -92,3 +92,7 @@ app-dependency-graph.svg
 app-dependency-graph.png
 # Detox
 artifacts/
+
+# Allure
+allure-results/
+allure-report/

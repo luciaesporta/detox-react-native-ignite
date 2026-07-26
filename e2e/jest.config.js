@@ -11,6 +11,23 @@ module.exports = {
   transform: {
     "\\.tsx?$": "ts-jest",
   },
-  reporters: ["detox/runners/jest/reporter"],
+  reporters: [
+    "detox/runners/jest/reporter",
+    [
+      "jest-allure2-reporter",
+      {
+        resultsDir: "allure-results",
+        testCase: {
+          labels: {
+            suite: ({ testCase }) => testCase.ancestorTitles[0],
+            tag: ({ testCase }) => {
+              const match = testCase.ancestorTitles[0]?.match(/@(\w+)/)
+              return match ? [match[1]] : []
+            },
+          },
+        },
+      },
+    ],
+  ],
   verbose: true,
 }
