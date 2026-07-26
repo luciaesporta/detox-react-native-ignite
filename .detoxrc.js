@@ -11,9 +11,10 @@ module.exports = {
     },
   },
   artifacts: {
+    rootDir: 'artifacts',
     plugins: {
-      log: process.env.CI ? 'failing' : undefined,
-      screenshot: process.env.CI ? 'failing' : undefined,
+      log: 'failing',
+      screenshot: 'all',
     },
   },
   apps: {
