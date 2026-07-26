@@ -76,10 +76,13 @@ jobs:
       - name: Generate native Android project
         run: npx expo prebuild --platform android --clean --no-install
 
-      # Emulator is x86_64 only, so skip the other three ABIs.
+      # Scoped to :app: — an unqualified assembleAndroidTest also builds test
+      # APKs for every library module (expo, gesture-handler, edge-to-edge...)
+      # which Detox never installs. Emulator is x86_64 only, so skip the other
+      # three ABIs.
       - name: Build Android debug APKs
         run: |
-          cd android && ./gradlew assembleDebug assembleAndroidTest \
+          cd android && ./gradlew :app:assembleDebug :app:assembleAndroidTest \
             -DtestBuildType=debug \
             -PreactNativeArchitectures=x86_64 && cd ..
 
