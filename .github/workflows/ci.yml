@@ -96,7 +96,10 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: npx detox test --configuration android.emu.debug --headless
+          # android.att.debug attaches to the emulator this action already
+          # booted (emulator-5554). The android.emu.* configs make Detox boot
+          # its own AVD, which collides with it.
+          script: npx detox test --configuration android.att.debug
 
       - name: Upload Detox artifacts
         if: always()
