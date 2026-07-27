@@ -94,13 +94,20 @@ jobs:
           arch: x86_64
           profile: pixel_6
           force-avd-creation: false
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          # -memory/-cores give the emulator enough headroom that the launcher
+          # stops ANRing under load; the runner has 4 cores and 16 GB.
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 4096 -cores 2
           disable-animations: true
           # att.* attaches to the emulator this action already booted
           # (emulator-5554); the emu.* configs make Detox boot its own AVD,
           # which collides with it. Release rather than debug so the app does
           # not need a Metro server and starts fast enough not to ANR.
-          script: npx detox test --configuration android.att.release
+          script: |
+            # An ANR dialog takes window focus away from the app, and Espresso
+            # refuses to interact with a hierarchy whose root has none. Suppress
+            # the dialogs so a starved launcher cannot block the run.
+            adb shell settings put global hide_error_dialogs 1
+            npx detox test --configuration android.att.release
 
       - name: Upload Detox artifacts
         if: always()
