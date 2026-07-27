@@ -1,0 +1,152 @@
+import {
+  AndroidConfig,
+  ConfigPlugin,
+  withAndroidManifest,
+  withAppBuildGradle,
+  withDangerousMod,
+} from "@expo/config-plugins"
+import * as fs from "fs"
+import * as path from "path"
+
+/**
+ * Detox needs native changes on Android that the Expo template does not ship:
+ * an instrumentation entry point, its androidTest dependencies, a testBuildType
+ * that can be selected from the command line, and cleartext access to the host
+ * machine so the app can reach the Detox test server.
+ *
+ * `android/` is generated and untracked, so making those edits by hand means
+ * they survive only on the machine that made them — `expo prebuild --clean`
+ * discards them, and a fresh checkout (CI included) never had them. Injecting
+ * them here keeps the native project reproducible from source.
+ */
+
+const DETOX_ANDROID_TEST_DEPS = `    androidTestImplementation('com.wix:detox:+')
+    androidTestImplementation 'junit:junit:4.13.2'`
+
+// Neither line is in the Expo template. testBuildType is read from a system
+// property so CI can build the androidTest APK against the release variant.
+const DEFAULT_CONFIG_TEST_SETUP = `        testBuildType System.getProperty('testBuildType', 'debug')
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'`
+
+/**
+ * Detox drives the app from an Espresso test rather than from JS, so the APK
+ * needs this class as its instrumentation entry point.
+ */
+function detoxTestJava(packageName: string): string {
+  return `package ${packageName};
+
+import com.wix.detox.Detox;
+import com.wix.detox.config.DetoxConfig;
+
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.filters.LargeTest;
+import androidx.test.rule.ActivityTestRule;
+
+@RunWith(AndroidJUnit4.class)
+@LargeTest
+public class DetoxTest {
+    @Rule
+    public ActivityTestRule<MainActivity> mActivityRule = new ActivityTestRule<>(MainActivity.class, false, false);
+
+    @Test
+    public void runDetoxTests() {
+        DetoxConfig detoxConfig = new DetoxConfig();
+        detoxConfig.idlePolicyConfig.masterTimeoutSec = 90;
+        detoxConfig.idlePolicyConfig.idleResourceTimeoutSec = 60;
+        detoxConfig.rnContextLoadTimeoutSec = (BuildConfig.DEBUG ? 180 : 60);
+
+        Detox.runTests(mActivityRule, detoxConfig);
+    }
+}
+`
+}
+
+/**
+ * Release builds block cleartext traffic by default from targetSdk 28 on, which
+ * stops the app from opening its ws:// connection back to Detox. Permit it for
+ * the loopback addresses only — 10.0.2.2 is how an emulator reaches the host —
+ * rather than switching on usesCleartextTraffic for every destination.
+ */
+const NETWORK_SECURITY_CONFIG = `<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>
+`
+
+const withDetoxBuildGradle: ConfigPlugin = (config) =>
+  withAppBuildGradle(config, (cfg) => {
+    let contents = cfg.modResults.contents
+
+    if (!contents.includes("testBuildType")) {
+      const patched = contents.replace(
+        /^(\s*)defaultConfig \{$/m,
+        `$&\n${DEFAULT_CONFIG_TEST_SETUP}`,
+      )
+      if (patched === contents) {
+        throw new Error("withDetoxAndroid: could not find defaultConfig block in app/build.gradle")
+      }
+      contents = patched
+    }
+
+    if (!contents.includes("com.wix:detox")) {
+      const patched = contents.replace(/^dependencies \{$/m, `$&\n${DETOX_ANDROID_TEST_DEPS}`)
+      if (patched === contents) {
+        throw new Error("withDetoxAndroid: could not find dependencies block in app/build.gradle")
+      }
+      contents = patched
+    }
+
+    cfg.modResults.contents = contents
+    return cfg
+  })
+
+const withDetoxTestClass: ConfigPlugin = (config) =>
+  withDangerousMod(config, [
+    "android",
+    (cfg) => {
+      const packageName = cfg.android?.package
+      if (!packageName) {
+        throw new Error("withDetoxAndroid: android.package must be set to place DetoxTest.java")
+      }
+
+      const dir = path.join(
+        cfg.modRequest.platformProjectRoot,
+        "app/src/androidTest/java",
+        ...packageName.split("."),
+      )
+      fs.mkdirSync(dir, { recursive: true })
+      fs.writeFileSync(path.join(dir, "DetoxTest.java"), detoxTestJava(packageName))
+
+      return cfg
+    },
+  ])
+
+const withDetoxNetworkSecurityConfig: ConfigPlugin = (config) => {
+  const withFile = withDangerousMod(config, [
+    "android",
+    (cfg) => {
+      const dir = path.join(cfg.modRequest.platformProjectRoot, "app/src/main/res/xml")
+      fs.mkdirSync(dir, { recursive: true })
+      fs.writeFileSync(path.join(dir, "network_security_config.xml"), NETWORK_SECURITY_CONFIG)
+      return cfg
+    },
+  ])
+
+  return withAndroidManifest(withFile, (cfg) => {
+    const application = AndroidConfig.Manifest.getMainApplicationOrThrow(cfg.modResults)
+    application.$["android:networkSecurityConfig"] = "@xml/network_security_config"
+    return cfg
+  })
+}
+
+const withDetoxAndroid: ConfigPlugin = (config) =>
+  withDetoxNetworkSecurityConfig(withDetoxTestClass(withDetoxBuildGradle(config)))
+
+export default withDetoxAndroid
