@@ -62,5 +62,12 @@ module.exports = {
       device: 'attached',
       app: 'android.debug',
     },
+    // Used by CI: a release app has the JS bundle baked in, so it needs no
+    // Metro server and starts fast enough for an emulated, software-rendered
+    // device.
+    'android.att.release': {
+      device: 'attached',
+      app: 'android.release',
+    },
   },
 };

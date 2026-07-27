@@ -80,10 +80,10 @@ jobs:
       # APKs for every library module (expo, gesture-handler, edge-to-edge...)
       # which Detox never installs. Emulator is x86_64 only, so skip the other
       # three ABIs.
-      - name: Build Android debug APKs
+      - name: Build Android release APKs
         run: |
-          cd android && ./gradlew :app:assembleDebug :app:assembleAndroidTest \
-            -DtestBuildType=debug \
+          cd android && ./gradlew :app:assembleRelease :app:assembleAndroidTest \
+            -DtestBuildType=release \
             -PreactNativeArchitectures=x86_64 && cd ..
 
       - name: Run Detox tests
@@ -96,10 +96,11 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          # android.att.debug attaches to the emulator this action already
-          # booted (emulator-5554). The android.emu.* configs make Detox boot
-          # its own AVD, which collides with it.
-          script: npx detox test --configuration android.att.debug
+          # att.* attaches to the emulator this action already booted
+          # (emulator-5554); the emu.* configs make Detox boot its own AVD,
+          # which collides with it. Release rather than debug so the app does
+          # not need a Metro server and starts fast enough not to ANR.
+          script: npx detox test --configuration android.att.release
 
       - name: Upload Detox artifacts
         if: always()
