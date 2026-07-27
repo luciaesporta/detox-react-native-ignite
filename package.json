@@ -12,6 +12,7 @@
     "serve:web": "npx serve dist",
     "prebuild:clean": "npx expo prebuild --clean",
     "compile": "tsc --noEmit -p . --pretty",
+    "compile:e2e": "tsc --noEmit -p e2e/tsconfig.json --pretty",
     "lint": "eslint . --fix",
     "lint:check": "eslint .",
     "depcruise": "depcruise app --config .dependency-cruiser.js",

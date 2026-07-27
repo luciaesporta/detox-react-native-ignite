@@ -36,6 +36,10 @@ module.exports = ({ config }: ConfigContext): Partial<ExpoConfig> => {
         ],
       },
     },
-    plugins: [...existingPlugins],
+    // Re-applies the Detox native setup on every prebuild; without it those
+    // edits live only in the untracked android/ directory. Referenced by path
+    // rather than imported, because ExpoConfig["plugins"] does not type a bare
+    // function; tsx/cjs above is what lets Expo require the TypeScript file.
+    plugins: [...existingPlugins, "./plugins/withDetoxAndroid"],
   }
 }
