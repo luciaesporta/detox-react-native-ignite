@@ -4,6 +4,7 @@ import {
   withAndroidManifest,
   withAppBuildGradle,
   withDangerousMod,
+  withProjectBuildGradle,
 } from "@expo/config-plugins"
 import * as fs from "fs"
 import * as path from "path"
@@ -20,8 +21,21 @@ import * as path from "path"
  * them here keeps the native project reproducible from source.
  */
 
-const DETOX_ANDROID_TEST_DEPS = `    androidTestImplementation('com.wix:detox:+')
+// Detox ships its Android library inside the npm package rather than to a
+// public repository, so the local maven repo below has to be declared for it.
+const DETOX_MAVEN_REPO = `    maven { url "$rootDir/../node_modules/detox/Detox-android" }`
+
+/**
+ * Pinned to the installed npm package. `com.wix:detox:+` is what Detox's docs
+ * suggest, but a dynamic version also matches an unrelated com.wix:detox 0.1.1
+ * on Maven Central, and resolving to that drags in androidx.test 1.2.0 whose
+ * activities predate the android:exported requirement, which then fails the
+ * manifest merger on targetSdk 31+.
+ */
+function detoxAndroidTestDeps(version: string): string {
+  return `    androidTestImplementation('com.wix:detox:${version}')
     androidTestImplementation 'junit:junit:4.13.2'`
+}
 
 // Neither line is in the Expo template. testBuildType is read from a system
 // property so CI can build the androidTest APK against the release variant.
@@ -80,6 +94,35 @@ const NETWORK_SECURITY_CONFIG = `<?xml version="1.0" encoding="utf-8"?>
 </network-security-config>
 `
 
+function installedDetoxVersion(): string {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { version } = require("detox/package.json")
+  if (typeof version !== "string") {
+    throw new Error("withDetoxAndroid: could not read the installed detox version")
+  }
+  return version
+}
+
+const withDetoxMavenRepo: ConfigPlugin = (config) =>
+  withProjectBuildGradle(config, (cfg) => {
+    if (cfg.modResults.contents.includes("detox/Detox-android")) {
+      return cfg
+    }
+
+    const patched = cfg.modResults.contents.replace(
+      /^(allprojects \{\s*\n\s*repositories \{)$/m,
+      `$1\n${DETOX_MAVEN_REPO}`,
+    )
+    if (patched === cfg.modResults.contents) {
+      throw new Error(
+        "withDetoxAndroid: could not find allprojects.repositories in the project build.gradle",
+      )
+    }
+
+    cfg.modResults.contents = patched
+    return cfg
+  })
+
 const withDetoxBuildGradle: ConfigPlugin = (config) =>
   withAppBuildGradle(config, (cfg) => {
     let contents = cfg.modResults.contents
@@ -96,7 +139,10 @@ const withDetoxBuildGradle: ConfigPlugin = (config) =>
     }
 
     if (!contents.includes("com.wix:detox")) {
-      const patched = contents.replace(/^dependencies \{$/m, `$&\n${DETOX_ANDROID_TEST_DEPS}`)
+      const patched = contents.replace(
+        /^dependencies \{$/m,
+        `$&\n${detoxAndroidTestDeps(installedDetoxVersion())}`,
+      )
       if (patched === contents) {
         throw new Error("withDetoxAndroid: could not find dependencies block in app/build.gradle")
       }
@@ -147,6 +193,8 @@ const withDetoxNetworkSecurityConfig: ConfigPlugin = (config) => {
 }
 
 const withDetoxAndroid: ConfigPlugin = (config) =>
-  withDetoxNetworkSecurityConfig(withDetoxTestClass(withDetoxBuildGradle(config)))
+  withDetoxNetworkSecurityConfig(
+    withDetoxTestClass(withDetoxBuildGradle(withDetoxMavenRepo(config))),
+  )
 
 export default withDetoxAndroid
