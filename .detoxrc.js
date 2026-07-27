@@ -6,7 +6,8 @@ module.exports = {
   testRunner: {
     args: {
       config: 'e2e/jest.config.js',
-      maxWorkers: process.env.CI ? 2 : undefined,
+      // No maxWorkers override: it would shadow the value in e2e/jest.config.js.
+      // Parallel workers need one emulator each, and CI attaches to a single one.
       _: ['e2e/specs'],
     },
   },
@@ -23,7 +24,7 @@ module.exports = {
       binaryPath: 'android/app/build/outputs/apk/debug/app-debug.apk',
       testBinaryPath: 'android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk',
       build:
-        'npx expo prebuild --platform android --clean && cd android && ./gradlew assembleDebug assembleAndroidTest -DtestBuildType=debug && cd ..',
+        'npx expo prebuild --platform android --clean && cd android && ./gradlew :app:assembleDebug :app:assembleAndroidTest -DtestBuildType=debug && cd ..',
       reversePorts: [8081],
     },
     'android.release': {
@@ -31,7 +32,7 @@ module.exports = {
       binaryPath: 'android/app/build/outputs/apk/release/app-release.apk',
       testBinaryPath: 'android/app/build/outputs/apk/androidTest/release/app-release-androidTest.apk',
       build:
-        'npx expo prebuild --platform android --clean && cd android && ./gradlew assembleRelease assembleAndroidTest -DtestBuildType=release && cd ..',
+        'npx expo prebuild --platform android --clean && cd android && ./gradlew :app:assembleRelease :app:assembleAndroidTest -DtestBuildType=release && cd ..',
     },
   },
   devices: {
@@ -60,6 +61,13 @@ module.exports = {
     'android.att.debug': {
       device: 'attached',
       app: 'android.debug',
+    },
+    // Used by CI: a release app has the JS bundle baked in, so it needs no
+    // Metro server and starts fast enough for an emulated, software-rendered
+    // device.
+    'android.att.release': {
+      device: 'attached',
+      app: 'android.release',
     },
   },
 };
