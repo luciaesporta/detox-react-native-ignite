@@ -6,7 +6,8 @@ module.exports = {
   testRunner: {
     args: {
       config: 'e2e/jest.config.js',
-      maxWorkers: process.env.CI ? 2 : undefined,
+      // No maxWorkers override: it would shadow the value in e2e/jest.config.js.
+      // Parallel workers need one emulator each, and CI attaches to a single one.
       _: ['e2e/specs'],
     },
   },
