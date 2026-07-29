@@ -6,3 +6,8 @@ android
 ignite/ignite.json
 package.json
 .eslintignore
+# Generated test output. The Allure report bundles a ~2 MB minified asset that
+# takes ESLint minutes to parse.
+artifacts
+allure-results
+allure-report
