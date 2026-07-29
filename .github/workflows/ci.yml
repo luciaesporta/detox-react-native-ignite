@@ -151,3 +151,53 @@ jobs:
           path: artifacts/
           if-no-files-found: ignore
           retention-days: 14
+
+      # The reporter writes silently, and e2e/setup.ts cannot distinguish "no
+      # tests ran" from "reporter is broken". Fail here rather than publish an
+      # empty report that looks like a passing suite with nothing in it.
+      - name: Check Allure results exist
+        if: always()
+        run: |
+          if [ ! -d allure-results ] || [ -z "$(ls -A allure-results)" ]; then
+            echo "::error::allure-results is missing or empty - the Allure reporter produced nothing."
+            exit 1
+          fi
+          echo "allure-results contains $(ls allure-results | wc -l) files"
+
+      - name: Generate Allure report
+        if: always()
+        run: npm run allure:generate
+
+      - name: Upload Allure report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-report
+          path: allure-report/
+          retention-days: 14
+
+      - name: Upload Pages artifact
+        # Only master: a PR should not overwrite the published report, and the
+        # deploy needs permissions a fork PR does not get.
+        if: always() && github.ref == 'refs/heads/master' && github.event_name == 'push'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: allure-report/
+
+  # Separate job because deploy-pages needs write permissions that the test job
+  # should not hold.
+  publish-report:
+    name: Publish Allure report
+    needs: test-android
+    if: always() && github.ref == 'refs/heads/master' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

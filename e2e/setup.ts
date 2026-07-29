@@ -8,13 +8,17 @@ import { allure } from "jest-allure2-reporter/api"
 afterEach(async () => {
   const testName = jestExpect.getState().currentTestName?.replace(/[^a-zA-Z0-9]/g, "_") ?? "unknown"
 
+  // Only the capture is tolerated to fail: the device is legitimately absent
+  // between specs. Attaching is outside the catch on purpose, so that a broken
+  // reporter surfaces as a failure instead of silently producing no report.
+  let screenshotPath: string | undefined
   try {
-    const screenshotPath = await device.takeScreenshot(testName)
-    if (screenshotPath && fs.existsSync(screenshotPath)) {
-      const content = fs.readFileSync(screenshotPath)
-      allure.attachment("Screenshot", content, "image/png")
-    }
+    screenshotPath = await device.takeScreenshot(testName)
   } catch {
-    // Device may not be available between specs
+    return
+  }
+
+  if (screenshotPath && fs.existsSync(screenshotPath)) {
+    allure.attachment("Screenshot", fs.readFileSync(screenshotPath), "image/png")
   }
 })
