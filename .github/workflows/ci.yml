@@ -164,6 +164,29 @@ jobs:
           fi
           echo "allure-results contains $(ls allure-results | wc -l) files"
 
+      # Allure derives its trend graphs from the previous report's history/
+      # folder, which has to be present in allure-results/ before generating.
+      # The published report is the source of truth, so pull it from there
+      # rather than carrying state in a cache that can be evicted.
+      - name: Seed Allure history from the published report
+        if: always()
+        run: |
+          mkdir -p allure-results/history
+          # Derived from GITHUB_REPOSITORY ("owner/repo") in shell rather than
+          # interpolating a ${{ }} expression into the script.
+          base="https://${GITHUB_REPOSITORY%%/*}.github.io/${GITHUB_REPOSITORY#*/}/history"
+          for f in history.json history-trend.json duration-trend.json \
+                   retry-trend.json categories-trend.json; do
+            if curl -fsS -o "allure-results/history/$f" "$base/$f"; then
+              echo "seeded $f"
+            else
+              # Expected on the first run, and whenever Pages has not published
+              # yet. Trends simply start from this run.
+              echo "no previous $f"
+              rm -f "allure-results/history/$f"
+            fi
+          done
+
       - name: Generate Allure report
         if: always()
         run: npm run allure:generate
