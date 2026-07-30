@@ -173,7 +173,9 @@ jobs:
         run: |
           mkdir -p allure-results/history
           # Derived from GITHUB_REPOSITORY ("owner/repo") in shell rather than
-          # interpolating a ${{ }} expression into the script.
+          # interpolating a workflow expression into the script. Note that
+          # Actions evaluates expression syntax even inside these comments, so
+          # the literal form cannot be written here.
           base="https://${GITHUB_REPOSITORY%%/*}.github.io/${GITHUB_REPOSITORY#*/}/history"
           for f in history.json history-trend.json duration-trend.json \
                    retry-trend.json categories-trend.json; do
