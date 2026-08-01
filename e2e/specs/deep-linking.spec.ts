@@ -21,11 +21,23 @@ describe("@regression - Deep Linking", () => {
     await welcomePage.isDisplayed()
   })
 
+  // The podcast screen is the only one that hits the network on mount: it
+  // fetches episodes from api.rss2json.com. Detox is gray-box and waits for
+  // in-flight requests to settle before it considers the app idle, so a slow
+  // response from that third-party API blocks every matcher — the screen is
+  // there, Detox just will not look at it yet. Synchronization is turned off
+  // for the assertion and restored afterwards so the rest of the suite keeps
+  // the automatic waiting that makes Detox worth using.
   it("should open podcast screen via deep link", async () => {
     await device.launchApp({ url: `${SCHEME}://podcast`, newInstance: false })
-    await waitFor(element(by.text("Podcast")))
-      .toBeVisible()
-      .withTimeout(DEEP_LINK_TIMEOUT)
+    await device.disableSynchronization()
+    try {
+      await waitFor(element(by.text("Podcast")))
+        .toBeVisible()
+        .withTimeout(DEEP_LINK_TIMEOUT)
+    } finally {
+      await device.enableSynchronization()
+    }
   })
 
   it("should open community screen via deep link", async () => {
