@@ -1,0 +1,141 @@
+name: Flakiness check
+
+# Runs the whole suite repeatedly on one emulator to find tests that only fail
+# sometimes. A single green CI run says nothing about stability; this is what
+# produces evidence either way.
+#
+# Deliberately not part of CI: it is slow, and a flake here should be a signal
+# to investigate rather than a red mark on every pull request.
+
+on:
+  workflow_dispatch:
+    inputs:
+      iterations:
+        description: How many times to run the suite
+        required: false
+        default: "5"
+  schedule:
+    # Mondays at 05:00 UTC, so drift is caught weekly rather than whenever
+    # someone happens to look.
+    - cron: "0 5 * * 1"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  flakiness:
+    name: Repeat suite on API ${{ matrix.api-level }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [34]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Enable KVM (hardware acceleration)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Generate native Android project
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Build Android release APKs
+        run: |
+          cd android && ./gradlew :app:assembleRelease :app:assembleAndroidTest \
+            -DtestBuildType=release \
+            -PreactNativeArchitectures=x86_64 && cd ..
+
+      # Build and boot happen once; only the suite repeats. Booting per
+      # iteration would cost roughly twenty minutes each and make anything
+      # beyond two or three runs impractical.
+      - name: Run the suite repeatedly
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # Falls back to 5 on the scheduled run, where no input is supplied.
+          ITERATIONS: ${{ github.event.inputs.iterations || 5 }}
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 4096 -cores 2
+          disable-animations: true
+          script: |
+            adb shell settings put global hide_error_dialogs 1
+
+            passed=0
+            failed=0
+            failed_runs=""
+
+            for i in $(seq 1 "$ITERATIONS"); do
+              echo "::group::Iteration $i of $ITERATIONS"
+              # Detox appends to allure-results, and each iteration is a fresh
+              # measurement rather than part of one report.
+              rm -rf allure-results
+              if npx detox test --configuration android.att.release; then
+                passed=$((passed + 1))
+                echo "iteration $i: PASS"
+              else
+                failed=$((failed + 1))
+                failed_runs="$failed_runs $i"
+                echo "iteration $i: FAIL"
+              fi
+              echo "::endgroup::"
+            done
+
+            {
+              echo "## Flakiness check"
+              echo
+              echo "| Iterations | Passed | Failed |"
+              echo "|-----------:|-------:|-------:|"
+              echo "| $ITERATIONS | $passed | $failed |"
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            if [ "$failed" -gt 0 ]; then
+              {
+                echo
+                echo "Failed on iteration(s):$failed_runs"
+                echo
+                echo "The suite is not stable. A test that passes most of the time"
+                echo "is still a broken test."
+              } >> "$GITHUB_STEP_SUMMARY"
+              echo "::error::$failed of $ITERATIONS runs failed -$failed_runs"
+              exit 1
+            fi
+
+            printf '\nAll %s runs passed.\n' "$ITERATIONS" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Detox artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flakiness-artifacts
+          path: artifacts/
+          if-no-files-found: ignore
+          retention-days: 14
