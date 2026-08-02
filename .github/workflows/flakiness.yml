@@ -86,50 +86,11 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 4096 -cores 2
           disable-animations: true
-          script: |
-            adb shell settings put global hide_error_dialogs 1
-
-            passed=0
-            failed=0
-            failed_runs=""
-
-            for i in $(seq 1 "$ITERATIONS"); do
-              echo "::group::Iteration $i of $ITERATIONS"
-              # Detox appends to allure-results, and each iteration is a fresh
-              # measurement rather than part of one report.
-              rm -rf allure-results
-              if npx detox test --configuration android.att.release; then
-                passed=$((passed + 1))
-                echo "iteration $i: PASS"
-              else
-                failed=$((failed + 1))
-                failed_runs="$failed_runs $i"
-                echo "iteration $i: FAIL"
-              fi
-              echo "::endgroup::"
-            done
-
-            {
-              echo "## Flakiness check"
-              echo
-              echo "| Iterations | Passed | Failed |"
-              echo "|-----------:|-------:|-------:|"
-              echo "| $ITERATIONS | $passed | $failed |"
-            } >> "$GITHUB_STEP_SUMMARY"
-
-            if [ "$failed" -gt 0 ]; then
-              {
-                echo
-                echo "Failed on iteration(s):$failed_runs"
-                echo
-                echo "The suite is not stable. A test that passes most of the time"
-                echo "is still a broken test."
-              } >> "$GITHUB_STEP_SUMMARY"
-              echo "::error::$failed of $ITERATIONS runs failed -$failed_runs"
-              exit 1
-            fi
-
-            printf '\nAll %s runs passed.\n' "$ITERATIONS" >> "$GITHUB_STEP_SUMMARY"
+          # One line on purpose: this action runs each line of `script` in its
+          # own `sh -c`, so shell state does not survive between lines and a
+          # multi-line construct cannot be written here. The loop lives in a
+          # script file instead.
+          script: bash .github/scripts/flakiness-loop.sh
 
       - name: Upload Detox artifacts
         if: always()
