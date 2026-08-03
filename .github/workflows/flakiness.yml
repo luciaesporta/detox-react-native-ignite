@@ -64,7 +64,10 @@ jobs:
       - name: Generate native Android project
         run: npx expo prebuild --platform android --clean --no-install
 
+      # Same stub the CI build uses; see the comment in ci.yml.
       - name: Build Android release APKs
+        env:
+          EXPO_PUBLIC_API_URL: http://localhost:9091/
         run: |
           cd android && ./gradlew :app:assembleRelease :app:assembleAndroidTest \
             -DtestBuildType=release \
