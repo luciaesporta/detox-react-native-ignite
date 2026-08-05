@@ -114,7 +114,13 @@ jobs:
       # APKs for every library module (expo, gesture-handler, edge-to-edge...)
       # which Detox never installs. Emulator is x86_64 only, so skip the other
       # three ABIs.
+      # EXPO_PUBLIC_API_URL is inlined by Metro during the bundle step, so it has
+      # to be set on the build rather than on the test run. It points the app at
+      # the stub in e2e/mocks/server.ts instead of api.rss2json.com; see
+      # .detoxrc.js, which does the same for local builds.
       - name: Build Android release APKs
+        env:
+          EXPO_PUBLIC_API_URL: http://localhost:9091/
         run: |
           cd android && ./gradlew :app:assembleRelease :app:assembleAndroidTest \
             -DtestBuildType=release \

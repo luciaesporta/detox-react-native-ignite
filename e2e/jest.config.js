@@ -1,8 +1,8 @@
 /** @type {import('jest').Config} */
 module.exports = {
   maxWorkers: 1,
-  globalSetup: "detox/runners/jest/globalSetup",
-  globalTeardown: "detox/runners/jest/globalTeardown",
+  globalSetup: "<rootDir>/globalSetup.ts",
+  globalTeardown: "<rootDir>/globalTeardown.ts",
   testEnvironment: "detox/runners/jest/testEnvironment",
   setupFilesAfterEnv: ["./setup.ts"],
   testRunner: "jest-circus/runner",

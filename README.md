@@ -66,6 +66,18 @@ The dependency is pinned to the version read from `detox/package.json` at prebui
 
 The report is published to GitHub Pages from `master`, and uploaded as a workflow artifact on every run including pull requests. CI fails if `allure-results` comes back empty, so a broken reporter surfaces instead of quietly publishing an empty report.
 
+### The podcast API is stubbed
+
+The podcast screen fetches episodes from `api.rss2json.com` on mount — the only network call in the app. Left alone, a test there can fail because a third party was slow, which says nothing about the app and made this the least stable spec in the suite.
+
+`e2e/mocks/server.ts` serves that feed locally instead. The wiring:
+
+1. `EXPO_PUBLIC_API_URL` is set on the **build**, not the test run — Metro inlines `EXPO_PUBLIC_*` at bundle time, so it has to be present when the bundle is produced.
+2. `reversePorts` in `.detoxrc.js` maps the port so the emulator's `localhost` reaches the host.
+3. `e2e/globalSetup.ts` wraps Detox's own setup to start the server before any device does.
+
+Unset — every normal build — the app uses the real API, so this is a test-only path rather than a permanent change to app behaviour.
+
 ## Test Structure
 
 ```
@@ -96,8 +108,7 @@ Each spec manages its own device lifecycle in `beforeAll`/`beforeEach`; `setup.t
 - **iOS CI cost** — macOS runners (GitHub Actions, CircleCI) are 10x more expensive than Linux. This project only runs Android in CI.
 - **Expo compatibility** — `expo-dev-client` is not installed, since it interferes with Detox instrumentation. Debug builds use the Metro bundler; release builds embed the JS bundle, which is why CI tests release.
 - **Regenerated native project** — because `android/` is rebuilt from the config plugin on each build, any manual edit to it is lost. Native changes have to go through `plugins/withDetoxAndroid.ts` or an Expo config option.
-- **Gray-box trade-off** — Detox's sync mechanism assumes the app eventually idles. Apps with persistent animations, WebSocket connections, or polling timers may need `device.disableSynchronization()` workarounds. This suite hits it in one place: the podcast screen fetches from `api.rss2json.com` on mount, and a slow response from that third-party API blocks every matcher until it settles, so synchronization is disabled around that one assertion.
-- **Live third-party dependency** — the same fetch means a podcast test can fail because someone else's API was slow, not because the app broke. Stubbing it at the network layer would remove a whole class of flakiness; it is not done here because intercepting traffic in a release build is real work rather than a config change.
+- **Gray-box trade-off** — Detox's sync mechanism assumes the app eventually idles. Apps with persistent animations, WebSocket connections, or polling timers may need `device.disableSynchronization()` workarounds. This suite hit it on the podcast screen, which fetches on mount: a slow response blocked every matcher until it settled. Now that the fetch is stubbed the wait is bounded, and the one remaining `disableSynchronization` there is kept until a flakiness run confirms it is no longer needed.
 - **Android emulator telnet auth** — Detox uses telnet to communicate with Android emulators. An empty `~/.emulator_console_auth_token` file causes connection failures.
 - **`.maestro/` is inherited, not maintained** — the flows there come from the Ignite boilerplate and are not part of this suite or of CI. They are left in place rather than presented as a Detox/Maestro comparison, which would misrepresent how much attention they have had.
 

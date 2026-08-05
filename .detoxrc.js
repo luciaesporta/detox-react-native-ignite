@@ -19,20 +19,24 @@ module.exports = {
     },
   },
   apps: {
+    // EXPO_PUBLIC_API_URL is inlined by Metro during the bundle step, pointing
+    // the app at the stub in e2e/mocks/server.ts instead of api.rss2json.com.
+    // reversePorts is what lets the emulator's localhost reach it on the host.
     'android.debug': {
       type: 'android.apk',
       binaryPath: 'android/app/build/outputs/apk/debug/app-debug.apk',
       testBinaryPath: 'android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk',
       build:
-        'npx expo prebuild --platform android --clean && cd android && ./gradlew :app:assembleDebug :app:assembleAndroidTest -DtestBuildType=debug && cd ..',
-      reversePorts: [8081],
+        'npx expo prebuild --platform android --clean && cd android && EXPO_PUBLIC_API_URL=http://localhost:9091/ ./gradlew :app:assembleDebug :app:assembleAndroidTest -DtestBuildType=debug && cd ..',
+      reversePorts: [8081, 9091],
     },
     'android.release': {
       type: 'android.apk',
       binaryPath: 'android/app/build/outputs/apk/release/app-release.apk',
       testBinaryPath: 'android/app/build/outputs/apk/androidTest/release/app-release-androidTest.apk',
       build:
-        'npx expo prebuild --platform android --clean && cd android && ./gradlew :app:assembleRelease :app:assembleAndroidTest -DtestBuildType=release && cd ..',
+        'npx expo prebuild --platform android --clean && cd android && EXPO_PUBLIC_API_URL=http://localhost:9091/ ./gradlew :app:assembleRelease :app:assembleAndroidTest -DtestBuildType=release && cd ..',
+      reversePorts: [9091],
     },
   },
   devices: {
