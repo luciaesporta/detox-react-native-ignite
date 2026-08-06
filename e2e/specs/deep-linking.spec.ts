@@ -1,4 +1,4 @@
-import { by, device, element, expect, waitFor } from "detox"
+import { by, device, element, expect } from "detox"
 
 import { VALID_USER } from "../data/credentials"
 import { loginPage } from "../pages/login.page"
@@ -15,28 +15,16 @@ describe("@regression - Deep Linking", () => {
     await welcomePage.isDisplayed()
   })
 
-  // The only test here that needs waitFor, and only because synchronization is
-  // off for it. This screen fetches episodes from api.rss2json.com on mount,
-  // and Detox waits for in-flight requests to settle before treating the app as
-  // idle, so a slow response from that third-party API blocks every matcher --
-  // the screen is rendered, Detox just will not look at it yet. With sync
-  // disabled nothing waits on Detox's behalf, so the wait has to be explicit.
-  // Restored in a finally so the rest of the suite keeps automatic waiting.
+  // The podcast screen fetches on mount, which used to need synchronization
+  // turned off here: the request went to a live third-party API and Detox waits
+  // for in-flight requests before treating the app as idle. That fetch is
+  // stubbed locally now, so the wait is bounded and Detox can do its own
+  // waiting again.
   it("should open podcast screen via deep link", async () => {
     await device.launchApp({ url: `${SCHEME}://podcast`, newInstance: false })
-    await device.disableSynchronization()
-    try {
-      await waitFor(element(by.text("Podcast")))
-        .toBeVisible()
-        .withTimeout(10_000)
-    } finally {
-      await device.enableSynchronization()
-    }
+    await expect(element(by.text("Podcast"))).toBeVisible()
   })
 
-  // These two keep plain expect: Detox's synchronization already waits for the
-  // navigation to settle, and an explicit wait here would only hide it if that
-  // ever stopped being true.
   it("should open community screen via deep link", async () => {
     await device.launchApp({ url: `${SCHEME}://community`, newInstance: false })
     await expect(element(by.text("Community"))).toBeVisible()
