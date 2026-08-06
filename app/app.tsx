@@ -57,6 +57,17 @@ const config = {
 }
 
 /**
+ * Kept at module scope so its identity never changes. React Navigation
+ * subscribes to incoming URLs based on this prop, and rebuilding the object on
+ * every render makes it tear the subscription down and set it up again; a link
+ * arriving inside that window is dropped.
+ */
+const linking = {
+  prefixes: [prefix, "detox-react-native-demo://"],
+  config,
+}
+
+/**
  * This is the root component of our app.
  * @param {AppProps} props - The props for the `App` component.
  * @returns {JSX.Element} The rendered `App` component.
@@ -85,11 +96,6 @@ export function App() {
   // You can replace with your own loading component if you wish.
   if (!isNavigationStateRestored || !isI18nInitialized || (!areFontsLoaded && !fontLoadError)) {
     return null
-  }
-
-  const linking = {
-    prefixes: [prefix, "detox-react-native-demo://"],
-    config,
   }
 
   // otherwise, we're ready to render the app
